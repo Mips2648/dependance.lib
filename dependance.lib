@@ -1,7 +1,7 @@
 #!/bin/bash
 
 TMPFOLDER=/tmp/jeedom/${PLUGIN}
-if [ -z $PROGRESS_FILENAME ]; then
+if [ -z "$PROGRESS_FILENAME" ]; then
 	PROGRESS_FILENAME=dependance
 fi
 PROGRESS_FILE=${TMPFOLDER}/${PROGRESS_FILENAME}
@@ -11,15 +11,17 @@ h=0 # no fix_handlers
 release=$(lsb_release -sc)
 
 LANG_DEP=${LANG_DEP:-${DEF_LANG:-"fr"}}
-if [ "$LANG_DEP" != "$DEF_LANG" ]; then
+if [ "$LANG_DEP" != "${DEF_LANG:-fr}" ]; then
 	TRAD_FILE="${BASEDIR}/i18n/${LANG_DEP}.json"
 	mkdir -p $(dirname "$TRAD_FILE")
-	wget -4 https://raw.githubusercontent.com/NebzHB/dependance.lib/master/i18n/${LANG_DEP}.json --no-cache -O ${TRAD_FILE} &>/dev/null
+	if ! wget -4 https://raw.githubusercontent.com/NebzHB/dependance.lib/master/i18n/${LANG_DEP}.json --no-cache -O ${TRAD_FILE} &>/dev/null || [ ! -s "$TRAD_FILE" ]; then
+		rm -f "$TRAD_FILE"; TRAD_FILE=""   # lang without trad, original texts
+	fi
 fi
 
 t() {
 	local key="$*"
-	if [ "$LANG_DEP" == "$DEF_LANG" ] || [ -z "$TRAD_FILE" ]; then
+	if [ "$LANG_DEP" == "${DEF_LANG:-fr}" ] || [ -z "$TRAD_FILE" ]; then
 		echo -n "$key"
 		return
 	fi
@@ -84,7 +86,7 @@ info() {
 }
 
 pre() {
-	[[ $TIMED -eq 1 ]] && startFull=`date +%s`
+	[[ $TIMED -eq 1 ]] && startFull=$(date +%s)
 	START_DATE=$(date +'%d/%m/%Y %H:%M:%S')
 	touch $TMPFOLDER/errorLog.$$
 	echo 0 > $TMPFOLDER/hasError.$$
@@ -103,14 +105,14 @@ pre() {
 
 	# remove repo.jeedom.com (validated by Alex)
 	if [ -f "/media/boot/multiboot/meson64_odroidc2.dtb.linux" ]; then
-		hasRepo=$(grep "repo.jeedom.com" /etc/apt/sources.list | wc -l)
+		hasRepo=$(grep "repo.jeedom.com" /etc/apt/sources.list 2>/dev/null | wc -l)
 		if [ "$hasRepo" -ne "0" ]; then
 			sudo apt-add-repository -r "deb http://repo.jeedom.com/odroid/ stable main" &>/dev/null
 		fi
 	fi
 
 	# remove repo.distrib.works
-	DISTRIB_WORKS=`grep "repo.distrib.works" /etc/apt/sources.list`
+	DISTRIB_WORKS=$(grep "repo.distrib.works" /etc/apt/sources.list 2>/dev/null)
 	if [[ $? -eq 0 ]]; then
 		reAddDistribWorks=1
 		sudo sed -i '/repo.distrib.works/d' /etc/apt/sources.list
@@ -135,7 +137,7 @@ step() {
 		STEP=$(($1-1))
 		next
 	fi
-	[[ $TIMED -eq 1 ]] && startStep=`date +%s`
+	[[ $TIMED -eq 1 ]] && startStep=$(date +%s)
 	echo $1 > $PROGRESS_FILE
 	STEP_IN_PROG=1
 	STEP=$1
@@ -251,11 +253,11 @@ aptUpdate() {
 
 	if [[ $EXIT_CODE -ne 0 ]]; then
 		APT_ERROR=$(echo "$aptOut" | grep -P "Err:")
-		if [ ! -z "$APT_ERROR" ]; then
+		if [ -n "$APT_ERROR" ]; then
 			APT_SRC_ERROR=$(echo $APT_ERROR | sed 's/.*http/http/g' | sed 's/ Release//g')
-			if ! echo "$APT_SRC_ERROR" | grep -Eq "($release main|$release-updates main)"; then
+			if ! echo "$APT_SRC_ERROR" | grep -Eq "(${release} main|${release}-updates main)"; then
 				echo "╔ $(t "Problème détecté sur la source") : $APT_SRC_ERROR, $(t "correction en cours")..."
-				if grep -q "$APT_SRC_ERROR" "/etc/apt/sources.list"; then
+				if grep -q "$APT_SRC_ERROR" "/etc/apt/sources.list" 2>/dev/null; then
 					comment_source "/etc/apt/sources.list" "$APT_SRC_ERROR"
 				else
 					for file in /etc/apt/sources.list.d/*.list; do
@@ -338,13 +340,13 @@ fixNO_PUBKEY() {
 			sudo wget https://apt.armbian.com/armbian.key -O key
 			sudo gpg --dearmor < key | sudo tee /usr/share/keyrings/armbian.gpg > /dev/null
 			sudo chmod go+r /usr/share/keyrings/armbian.gpg
-			echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/armbian.gpg] http://apt.armbian.com $(lsb_release -cs) main  $(lsb_release -cs)-utils  $(lsb_release -cs)-desktop" | sudo tee /etc/apt/sources.list.d/armbian.list
+			echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/armbian.gpg] http://apt.armbian.com ${release} main  ${release}-utils  ${release}-desktop" | sudo tee /etc/apt/sources.list.d/armbian.list
 		else
 			if [ "$key" == "1EB30FAF236099FE" ] && [ ! -f "/etc/update-motd.d/10-armbian-header-jeedomatlas" ]; then
 				sudo wget https://apt.armbian.com/armbian.key -O key
 				sudo gpg --dearmor < key | sudo tee /usr/share/keyrings/armbian.gpg > /dev/null
 				sudo chmod go+r /usr/share/keyrings/armbian.gpg
-				echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/armbian.gpg] http://apt.armbian.com $(lsb_release -cs) main  $(lsb_release -cs)-utils  $(lsb_release -cs)-desktop" | sudo tee /etc/apt/sources.list.d/armbian.list
+				echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/armbian.gpg] http://apt.armbian.com ${release} main  ${release}-utils  ${release}-desktop" | sudo tee /etc/apt/sources.list.d/armbian.list
 			else
 				sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys "$key"
 			fi
@@ -394,7 +396,7 @@ post() {
 	if [[ $reAddDistribWorks -eq 1 ]]; then
 		sudo echo "$DISTRIB_WORKS" >> /etc/apt/sources.list
 	fi
-	if [[ ! -z $APT_LINE_ERROR ]]; then
+	if [[ -n "$APT_LINE_ERROR" ]]; then
 		sudo echo "$APT_LINE_ERROR" >> /etc/apt/sources.list
 	fi
 	if [[ $STEP_IN_PROG -eq 1 ]]; then
